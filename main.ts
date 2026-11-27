@@ -5,7 +5,12 @@
 // present, no larger than 1 MiB, a genuine PNG or JPEG, exactly 1024 by 1024
 // pixels, and whole — a JPEG must end with its end-of-image marker, a PNG
 // with its IEND chunk. Only when every check passes is the image written
-// out, byte for byte, so the judge sees exactly the bytes in this repo.
+// out, byte for byte, so the judge sees exactly the bytes in this repo. After
+// writing, the program reads the output file back and compares it against the
+// source bytes: if anything differs — a short write, a truncated file, a
+// stray transformation — the run fails loudly instead of handing the judge a
+// corrupted image. That read-back is the last line of defence before the
+// entry leaves the repository.
 //
 // The grader runs this program with its output directory at /output. For a
 // local run, point MAKEFUN_OUTPUT_DIR at the directory you want:
@@ -103,4 +108,16 @@ const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 mkdirSync(outDir, { recursive: true });
 const outPath = join(outDir, 'entry.png');
 writeFileSync(outPath, imageBytes);
+
+// Verify the write: read the output back and confirm it is byte-for-byte the
+// same image that was checked above. A short or corrupted write must fail
+// the run here rather than reach the judge.
+const writtenBytes = readFileSync(outPath);
+if (!writtenBytes.equals(imageBytes)) {
+  reject(
+    `output ${outPath} does not match entry.png: ` +
+      `wrote ${writtenBytes.length} bytes, expected ${byteCount}`,
+  );
+}
 console.log(`wrote ${outPath}: ${info.format} ${info.width}x${info.height}, ${byteCount} bytes, copied byte for byte`);
+console.log(`verified ${outPath}: ${writtenBytes.length} bytes read back, identical to entry.png`);
